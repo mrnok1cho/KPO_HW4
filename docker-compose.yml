@@ -1,0 +1,61 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: marketpass
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+
+  orders:
+    build:
+      context: .
+      dockerfile: src/Orders/Dockerfile
+    environment:
+      DB_PATH: /data/orders.db
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: market
+      RABBIT_PASSWORD: marketpass
+    volumes:
+      - orders_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  payments:
+    build:
+      context: .
+      dockerfile: src/Payments/Dockerfile
+    environment:
+      DB_PATH: /data/payments.db
+      RABBIT_HOST: rabbitmq
+      RABBIT_USER: market
+      RABBIT_PASSWORD: marketpass
+    volumes:
+      - payments_data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  gateway:
+    build:
+      context: .
+      dockerfile: src/Gateway/Dockerfile
+    environment:
+      ORDERS_URL: http://orders:8080
+      PAYMENTS_URL: http://payments:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - orders
+      - payments
+
+volumes:
+  rabbit_data:
+  orders_data:
+  payments_data:
